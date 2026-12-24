@@ -1,4 +1,4 @@
-import type { Ingredient, OtherCost, Product } from './types'
+import type { Ingredient, Labor, OtherCost, Product } from './types'
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
@@ -18,6 +18,35 @@ export const newCost = (perPcs = false): OtherCost => ({
   perPcs,
 })
 
+/** Upah untuk satu kali masak, dibulatkan ke rupiah */
+export const laborAmount = (l: Labor) => Math.round((l.minutes / 60) * l.ratePerHour)
+
+export const LABOR_NAME = 'Upah tenaga'
+
+export const newLaborCost = (): OtherCost => ({
+  ...newCost(),
+  name: LABOR_NAME,
+  labor: { minutes: 0, ratePerHour: 0 },
+})
+
+/** Ubah lama kerja atau upah per jam; nominalnya ikut dihitung ulang. */
+export function setLabor(c: OtherCost, patch: Partial<Labor>): OtherCost {
+  const labor = { minutes: 0, ratePerHour: 0, ...c.labor, ...patch }
+  return { ...c, labor, amount: laborAmount(labor) }
+}
+
+/** Salinan produk untuk varian rasa/ukuran: semua id baru, isinya sama. */
+export function duplicateProduct(p: Product): Product {
+  return {
+    ...p,
+    id: uid(),
+    name: `${p.name.trim() || 'Tanpa nama'} (salinan)`,
+    ingredients: p.ingredients.map((i) => ({ ...i, id: uid() })),
+    costs: p.costs.map((c) => ({ ...c, id: uid() })),
+    updatedAt: Date.now(),
+  }
+}
+
 export const newProduct = (): Product => ({
   id: uid(),
   name: '',
@@ -25,6 +54,7 @@ export const newProduct = (): Product => ({
   costs: [
     { id: uid(), name: 'Gas / listrik', amount: 0, perPcs: false },
     { id: uid(), name: 'Kemasan / mika', amount: 0, perPcs: true },
+    newLaborCost(),
   ],
   yieldQty: 10,
   markupPct: 40,

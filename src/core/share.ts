@@ -2,7 +2,7 @@
 import type { Product } from './types'
 import type { OrderResult } from './order'
 import { calculate } from './hpp'
-import { num, rupiah } from './format'
+import { num, qty, rupiah } from './format'
 import { APP_NAME } from './meta'
 
 export interface PriceListOptions {
@@ -18,8 +18,10 @@ export const DEFAULT_PRICE_LIST: PriceListOptions = {
 /** Daftar harga untuk pembeli — tanpa modal/untung. `products` sudah di-resolve. */
 export function priceListText(products: Product[], opts: PriceListOptions = DEFAULT_PRICE_LIST): string {
   const rows = products
-    .filter((p) => p.name.trim())
-    .map((p) => `• ${p.name.trim()} — *${rupiah(calculate(p).sellPrice)}*`)
+    .map((p) => ({ name: p.name.trim(), price: calculate(p).sellPrice }))
+    // harga Rp 0 berarti produknya belum lengkap diisi, jangan dikirim ke pembeli
+    .filter((p) => p.name && p.price > 0)
+    .map((p) => `• ${p.name} — *${rupiah(p.price)}*`)
   return [
     `*${opts.title.trim() || DEFAULT_PRICE_LIST.title}*`,
     '',
@@ -43,8 +45,8 @@ export function orderText(r: OrderResult): string {
     lines.push('', '*Belanja*')
     for (const s of r.shopping) {
       lines.push(
-        `• ${s.name}: ${num(s.need)} ${s.unit}` +
-          (s.packs > 0 ? ` → beli ${s.packs} × ${num(s.packSize)} ${s.unit} (${rupiah(s.cost)})` : ''),
+        `• ${s.name}: ${qty(s.need)} ${s.unit}` +
+          (s.packs > 0 ? ` → beli ${s.packs} × ${qty(s.packSize)} ${s.unit} (${rupiah(s.cost)})` : ''),
       )
     }
     for (const s of r.supplies) lines.push(`• ${s.name}: ${num(s.qty)} pcs (${rupiah(s.cost)})`)

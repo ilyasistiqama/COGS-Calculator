@@ -1,18 +1,23 @@
 // Hook data utama: produk, harga bahan tersimpan, draf pesanan. Tidak menyentuh DOM.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { OrderLine, PantryItem, Product } from './types'
-import { newProduct, sampleProduct } from './factory'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { OrderLine, PantryItem, Product, Settings } from './types'
+import { createAutosaver } from './autosave'
+import { duplicateProduct, newProduct, sampleProduct } from './factory'
 import { createBackup, mergeById, parseBackup } from './backup'
 import { detachEdited, detachPantryItem, newPantryItem, pantryFromIngredient, pantryMap, resolveProduct } from './pantry'
 import {
+  KEYS,
+  clearDamaged,
+  keepDamaged,
+  loadDamaged,
   loadLastBackup,
   loadOrder,
   loadPantry,
   loadProducts,
+  loadSettings,
+  saveJson,
   saveLastBackup,
-  saveOrder,
-  savePantry,
-  saveProducts,
+  type DamagedData,
   type KeyValueStorage,
 } from './storage'
 
@@ -22,41 +27,97 @@ export interface ImportResult {
   pantryAdded: number
 }
 
-/** Simpan otomatis dengan jeda supaya tidak menulis tiap ketikan */
-function useAutosave<T>(value: T, enabled: boolean, save: (v: T) => void) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => {
-    if (!enabled) return
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => save(value), 300)
-  }, [value, enabled, save])
-}
+type SaveKey = 'products' | 'pantry' | 'order' | 'settings'
 
 export function useProducts(storage: KeyValueStorage) {
   const [rawProducts, setProducts] = useState<Product[]>([])
   const [pantry, setPantry] = useState<PantryItem[]>([])
   const [order, setOrder] = useState<OrderLine[]>([])
+  const [settings, setSettings] = useState<Settings>({ appFeePct: 0 })
   const [loaded, setLoaded] = useState(false)
   const [lastBackupAt, setLastBackupAt] = useState<number | null>(null)
+  const [failed, setFailed] = useState<Partial<Record<SaveKey, boolean>>>({})
+  const [damaged, setDamaged] = useState<DamagedData[]>([])
+  const [damagedKept, setDamagedKept] = useState(true)
+  /** Bagian yang tidak boleh ditulis karena isi lamanya rusak dan belum berhasil disalin */
+  const [locked] = useState(() => new Set<SaveKey>())
 
   useEffect(() => {
-    Promise.all([loadProducts(storage), loadPantry(storage), loadOrder(storage), loadLastBackup(storage)]).then(
-      ([data, pan, ord, last]) => {
-        setProducts(data ?? [sampleProduct()])
-        setPantry(pan)
-        setOrder(ord)
-        setLastBackupAt(last)
-        setLoaded(true)
-      },
-    )
-  }, [storage])
+    let cancelled = false
+    void (async () => {
+      const [prod, pan, ord, conf, last, old] = await Promise.all([
+        loadProducts(storage),
+        loadPantry(storage),
+        loadOrder(storage),
+        loadSettings(storage),
+        loadLastBackup(storage),
+        loadDamaged(storage),
+      ])
+      if (cancelled) return
+      const found: { name: SaveKey; item: DamagedData }[] = []
+      const results = { products: prod, pantry: pan, order: ord, settings: conf }
+      for (const name of Object.keys(results) as SaveKey[]) {
+        const r = results[name]
+        if (r.status === 'corrupt') found.push({ name, item: { key: KEYS[name], at: Date.now(), raw: r.raw } })
+      }
+      if (found.length) {
+        const items = found.map((f) => f.item)
+        const kept = await keepDamaged(storage, items)
+        if (cancelled) return
+        if (!kept) found.forEach((f) => locked.add(f.name))
+        setDamagedKept(kept)
+        setDamaged([...old, ...items])
+      } else {
+        setDamaged(old)
+      }
 
-  const saveP = useCallback((v: Product[]) => saveProducts(storage, v), [storage])
-  const savePan = useCallback((v: PantryItem[]) => savePantry(storage, v), [storage])
-  const saveOrd = useCallback((v: OrderLine[]) => saveOrder(storage, v), [storage])
-  useAutosave(rawProducts, loaded, saveP)
-  useAutosave(pantry, loaded, savePan)
-  useAutosave(order, loaded, saveOrd)
+      // produk contoh hanya untuk pengguna baru, bukan pengganti data yang rusak
+      setProducts(prod.status === 'ok' ? prod.data : prod.status === 'corrupt' ? [] : [sampleProduct()])
+      if (pan.status === 'ok') setPantry(pan.data)
+      if (ord.status === 'ok') setOrder(ord.data)
+      if (conf.status === 'ok') setSettings(conf.data)
+      setLastBackupAt(last)
+      setLoaded(true)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [storage, locked])
+
+  const savers = useMemo(() => {
+    const saver = <T>(name: SaveKey) =>
+      createAutosaver<T>(
+        async (v) => !locked.has(name) && saveJson(storage, KEYS[name], v),
+        (ok) => setFailed((f) => (!!f[name] === !ok ? f : { ...f, [name]: !ok })),
+      )
+    return {
+      products: saver<Product[]>('products'),
+      pantry: saver<PantryItem[]>('pantry'),
+      order: saver<OrderLine[]>('order'),
+      settings: saver<Settings>('settings'),
+    }
+  }, [storage, locked])
+
+  useEffect(() => {
+    if (loaded) savers.products.push(rawProducts)
+  }, [rawProducts, loaded, savers])
+  useEffect(() => {
+    if (loaded) savers.pantry.push(pantry)
+  }, [pantry, loaded, savers])
+  useEffect(() => {
+    if (loaded) savers.order.push(order)
+  }, [order, loaded, savers])
+  useEffect(() => {
+    if (loaded) savers.settings.push(settings)
+  }, [settings, loaded, savers])
+
+  /** Tulis sekarang juga perubahan yang masih menunggu (dipanggil saat halaman ditutup) */
+  const flush = useCallback(() => Object.values(savers).forEach((s) => s.flush()), [savers])
+
+  const dismissDamaged = useCallback(() => {
+    void clearDamaged(storage)
+    setDamaged([])
+  }, [storage])
 
   const map = useMemo(() => pantryMap(pantry), [pantry])
 
@@ -84,6 +145,20 @@ export function useProducts(storage: KeyValueStorage) {
     },
     [map],
   )
+
+  /** Salin produk (untuk varian), ditaruh tepat di atas aslinya. Mengembalikan id salinannya. */
+  const duplicate = useCallback(
+    (id: string): string | null => {
+      const source = products.find((x) => x.id === id)
+      if (!source) return null
+      const copy = duplicateProduct(source)
+      setProducts((ps) => ps.flatMap((x) => (x.id === id ? [copy, x] : [x])))
+      return copy.id
+    },
+    [products],
+  )
+
+  const setAppFeePct = useCallback((appFeePct: number) => setSettings((s) => ({ ...s, appFeePct })), [])
 
   const remove = useCallback((id: string) => {
     setProducts((ps) => ps.filter((x) => x.id !== id))
@@ -148,12 +223,12 @@ export function useProducts(storage: KeyValueStorage) {
   /* ---------- Backup ---------- */
 
   /** Isi file backup (JSON). Panggil markBackedUp() setelah file benar-benar tersimpan/terkirim. */
-  const exportBackup = useCallback(() => createBackup(rawProducts, pantry), [rawProducts, pantry])
+  const exportBackup = useCallback(() => createBackup(rawProducts, pantry, settings), [rawProducts, pantry, settings])
 
   const markBackedUp = useCallback(() => {
     const now = Date.now()
     setLastBackupAt(now)
-    saveLastBackup(storage, now)
+    void saveLastBackup(storage, now)
   }, [storage])
 
   /** Melempar BackupError kalau file tidak valid. */
@@ -164,6 +239,8 @@ export function useProducts(storage: KeyValueStorage) {
       const pan = mergeById(pantry, data.pantry)
       setProducts(prod.merged)
       setPantry(pan.merged)
+      // potongan yang sudah diisi di HP ini tidak ditimpa backup
+      setSettings((s) => (s.appFeePct ? s : data.settings))
       return { added: prod.added, replaced: prod.replaced, pantryAdded: pan.added }
     },
     [rawProducts, pantry],
@@ -173,10 +250,18 @@ export function useProducts(storage: KeyValueStorage) {
     products,
     pantry,
     order,
+    settings,
     loaded,
+    saveFailed: Object.values(failed).some(Boolean),
+    damaged,
+    damagedKept,
+    dismissDamaged,
+    flush,
     lastBackupAt,
     add,
     update,
+    duplicate,
+    setAppFeePct,
     remove,
     addPantryItem,
     updatePantryItem,

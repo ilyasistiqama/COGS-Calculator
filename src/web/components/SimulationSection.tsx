@@ -36,7 +36,7 @@ export function SimulationSection({ product: p }: { product: Product }) {
   return (
     <section className={cx(card, 'mb-4')}>
       <div className="flex flex-wrap items-center gap-x-3">
-        <span className="font-serif text-sm text-gold tabular-nums">05</span>
+        <span className="font-serif text-sm text-gold tabular-nums">06</span>
         <h2 className="flex-1 font-serif text-[1.35rem] font-medium tracking-tight">Simulasi</h2>
         <HintToggle hint={HINTS.simulasi} />
       </div>

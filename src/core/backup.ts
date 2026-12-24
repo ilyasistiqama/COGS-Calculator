@@ -1,6 +1,6 @@
 // Export / import backup. Fungsi murni.
-import type { Ingredient, OtherCost, PantryItem, Product } from './types'
-import { uid } from './factory'
+import type { Ingredient, OrderLine, OtherCost, PantryItem, Product, Settings } from './types'
+import { laborAmount, uid } from './factory'
 
 export const BACKUP_APP = 'kalkulator-hpp'
 /** v1: produk saja · v2: + harga bahan tersimpan */
@@ -12,20 +12,23 @@ export interface BackupFile {
   exportedAt: string
   products: Product[]
   pantry: PantryItem[]
+  settings?: Settings
 }
 
 export interface BackupData {
   products: Product[]
   pantry: PantryItem[]
+  settings: Settings
 }
 
-export function createBackup(products: Product[], pantry: PantryItem[] = []): string {
+export function createBackup(products: Product[], pantry: PantryItem[] = [], settings?: Settings): string {
   const data: BackupFile = {
     app: BACKUP_APP,
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     products,
     pantry,
+    settings,
   }
   return JSON.stringify(data, null, 2)
 }
@@ -51,11 +54,12 @@ function cleanIngredient(raw: unknown): Ingredient {
     buyQty: n(r.buyQty),
     unit: s(r.unit, 'g') || 'g',
     useQty: n(r.useQty),
+    useUnit: s(r.useUnit) || null,
     pantryId: s(r.pantryId) || null,
   }
 }
 
-function cleanPantryItem(raw: unknown): PantryItem {
+export function cleanPantryItem(raw: unknown): PantryItem {
   const r = obj(raw)
   return {
     id: s(r.id) || uid(),
@@ -69,10 +73,24 @@ function cleanPantryItem(raw: unknown): PantryItem {
 
 function cleanCost(raw: unknown): OtherCost {
   const r = obj(raw)
-  return { id: s(r.id) || uid(), name: s(r.name), amount: n(r.amount), perPcs: r.perPcs === true }
+  const base = { id: s(r.id) || uid(), name: s(r.name), amount: n(r.amount), perPcs: r.perPcs === true }
+  if (!r.labor || typeof r.labor !== 'object') return base
+  const l = obj(r.labor)
+  const labor = { minutes: n(l.minutes), ratePerHour: n(l.ratePerHour) }
+  return { ...base, perPcs: false, labor, amount: laborAmount(labor) }
 }
 
-function cleanProduct(raw: unknown): Product {
+export function cleanOrderLine(raw: unknown): OrderLine {
+  const r = obj(raw)
+  return { productId: s(r.productId), qty: n(r.qty) }
+}
+
+export function cleanSettings(raw: unknown): Settings {
+  const fee = n(obj(raw).appFeePct)
+  return { appFeePct: fee < 100 ? fee : 0 }
+}
+
+export function cleanProduct(raw: unknown): Product {
   const r = obj(raw)
   const custom = n(r.customPrice, 0)
   return {
@@ -105,6 +123,7 @@ export function parseBackup(text: string): BackupData {
   return {
     products: d.products.map(cleanProduct),
     pantry: Array.isArray(d.pantry) ? d.pantry.map(cleanPantryItem) : [],
+    settings: cleanSettings(d.settings),
   }
 }
 

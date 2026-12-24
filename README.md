@@ -9,11 +9,15 @@ The user interface is in Indonesian.
 ## Features
 
 - **Cost per unit and selling price.** Calculates cost from ingredients, per-batch overhead (gas, electricity), per-unit costs (packaging), and batch yield. Suggests a selling price from a target margin, with options rounded to Rp500.
+- **Labor cost.** Adds your own time (minutes per batch × hourly rate) to the cost, so profit is not overstated.
+- **Delivery app pricing.** Given the commission of a delivery app, computes the price to list there so the profit per unit stays the same.
+- **Unit conversion.** Buy in kg and measure in g, or buy in liters and measure in ml, tablespoons, or teaspoons.
 - **Saved ingredient prices.** Ingredients can optionally be linked to a shared price list. Updating a price recalculates every linked product and shows which ones become unprofitable. Editing an ingredient inside a product switches it to a product-specific price.
 - **Order calculator.** Shows total cost and profit for an order, the number of batches needed, and a shopping list rounded to purchase packs.
 - **Scenarios.** Models the effect of ingredient price increases, computes the break-even quantity, and estimates the quantity needed to reach a profit target.
 - **Sharing.** Generates a price list and order summary that can be sent through WhatsApp.
-- **Backup and restore.** Exports and imports data as JSON. Also includes light and dark themes and offline support.
+- **Duplicate and search.** Copy a product to create a variant; search by product or ingredient name once there are six or more products.
+- **Backup and restore.** Exports and imports data as JSON. Warns when data cannot be saved, and never overwrites stored data it cannot read. Also includes light and dark themes and offline support.
 
 ## Tech stack
 
@@ -30,6 +34,7 @@ Requirements: Node.js 20 or later.
 npm install
 npm run dev        # start the development server
 npm run lint       # run oxlint
+npm test           # run the unit tests (Vitest)
 npm run build      # production build in dist/
 npm run preview    # serve the production build locally
 ```
@@ -44,12 +49,17 @@ src/
 │   ├── hpp.ts              Cost and pricing formulas, input warnings
 │   ├── pantry.ts           Saved ingredient prices and product impact
 │   ├── order.ts            Order totals and shopping list
+│   ├── appPrice.ts         Listing price after a delivery app's commission
+│   ├── units.ts            Unit conversion
+│   ├── search.ts           Product search
 │   ├── simulate.ts         Price scenarios, break-even, profit targets
 │   ├── backup.ts           Backup export, validation, and merge
 │   ├── share.ts            Price list and order summary text
 │   ├── format.ts           Indonesian number and currency formatting
 │   ├── storage.ts          Async key-value storage interface
+│   ├── autosave.ts         Debounced saving with flush on close
 │   ├── useProducts.ts      State management with autosave
+│   ├── *.test.ts           Unit tests
 │   ├── hints.ts            In-app help text
 │   └── types.ts, factory.ts, meta.ts
 └── web/                  Browser UI (components, theme, PWA install)
@@ -59,7 +69,7 @@ The modules in `src/core` are pure TypeScript with no DOM dependencies, so they 
 
 ## Deployment
 
-On every push to `main`, the `.github/workflows/web.yml` workflow lints the app, builds it, and deploys it to GitHub Pages.
+On every push to `main`, the `.github/workflows/web.yml` workflow lints, tests, and builds the app, and deploys it to GitHub Pages.
 
 One-time setup: in **Settings → Pages**, set **Source** to **GitHub Actions**.
 

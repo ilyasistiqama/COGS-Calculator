@@ -1,6 +1,7 @@
 // Kalkulator pesanan: total modal/untung, berapa kali masak, dan daftar belanja.
 import type { OrderLine, Product } from './types'
-import { calculate } from './hpp'
+import { calculate, usedInPackUnit } from './hpp'
+import { convertQty } from './units'
 
 export interface OrderLineResult {
   product: Product
@@ -24,6 +25,10 @@ export interface ShoppingItem {
   packSize: number
   /** jumlah kemasan yang perlu dibeli */
   packs: number
+  /** harga satu kemasan; kalau tiap produk mencatat harga berbeda, dipakai yang tertinggi */
+  packPrice: number
+  /** true = harganya berbeda antar produk */
+  mixedPrice: boolean
   /** perkiraan biaya belanja */
   cost: number
 }
@@ -43,6 +48,8 @@ export interface OrderResult {
   shopping: ShoppingItem[]
   supplies: SupplyItem[]
   shoppingTotal: number
+  /** dipesan tapi tidak bisa dihitung karena jumlah hasilnya belum diisi */
+  skipped: Product[]
 }
 
 export function computeOrder(order: OrderLine[], products: Product[]): OrderResult {
@@ -50,12 +57,17 @@ export function computeOrder(order: OrderLine[], products: Product[]): OrderResu
   const lines: OrderLineResult[] = []
   const shop = new Map<string, ShoppingItem>()
   const supplies = new Map<string, SupplyItem>()
+  const skipped: Product[] = []
 
   for (const line of order) {
     const p = byId.get(line.productId)
     if (!p || line.qty <= 0) continue
+    if (!(p.yieldQty > 0)) {
+      skipped.push(p)
+      continue
+    }
     const r = calculate(p)
-    const yieldQty = p.yieldQty > 0 ? p.yieldQty : 1
+    const yieldQty = p.yieldQty
     const batches = Math.ceil(line.qty / yieldQty)
     // modal nyata: masak penuh sekian kali + biaya per pcs sesuai pesanan
     const cost = batches * (r.ingredientsTotal + r.batchCostsTotal) + r.perPcsCostsTotal * line.qty
@@ -73,7 +85,11 @@ export function computeOrder(order: OrderLine[], products: Product[]): OrderResu
     for (const i of p.ingredients) {
       if (!i.useQty) continue
       const name = i.name.trim() || 'Bahan tanpa nama'
-      const key = `${name.toLowerCase()}|${i.unit}|${i.buyQty}`
+      // 1 kg dan 1000 g adalah kemasan yang sama
+      const grams = convertQty(i.buyQty, i.unit, 'g')
+      const ml = convertQty(i.buyQty, i.unit, 'ml')
+      const pack = grams !== null ? `${grams}|g` : ml !== null ? `${ml}|ml` : `${i.buyQty}|${i.unit}`
+      const key = `${name.toLowerCase()}|${pack}`
       const cur = shop.get(key) ?? {
         key,
         name,
@@ -81,11 +97,16 @@ export function computeOrder(order: OrderLine[], products: Product[]): OrderResu
         need: 0,
         packSize: i.buyQty,
         packs: 0,
+        packPrice: i.buyPrice,
+        mixedPrice: false,
         cost: 0,
       }
-      cur.need += i.useQty * batches
+      const used = usedInPackUnit(i) * batches
+      cur.need += convertQty(used, i.unit, cur.unit) ?? used
+      if (i.buyPrice !== cur.packPrice) cur.mixedPrice = true
+      cur.packPrice = Math.max(cur.packPrice, i.buyPrice)
       cur.packs = cur.packSize > 0 ? Math.ceil(cur.need / cur.packSize - 1e-9) : 0
-      cur.cost = cur.packs * i.buyPrice
+      cur.cost = cur.packs * cur.packPrice
       shop.set(key, cur)
     }
 
@@ -110,5 +131,6 @@ export function computeOrder(order: OrderLine[], products: Product[]): OrderResu
     shopping,
     supplies: [...supplies.values()],
     shoppingTotal: sum(shopping.map((s) => s.cost)) + sum([...supplies.values()].map((s) => s.cost)),
+    skipped,
   }
 }

@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { ArrowUpRight, Tags, ChevronRight, ClipboardList, CookingPot, DatabaseBackup, Monitor, Moon, Plus, Share2, Sun, X } from 'lucide-react'
+import { ArrowUpRight, Tags, ChevronRight, ClipboardList, CookingPot, DatabaseBackup, Monitor, Moon, Plus, Search, Share2, Sun, X } from 'lucide-react'
 import { CREDIT_LABEL, CREDIT_URL, type ThemeMode } from '../../core/meta'
 import { InstallCard } from './InstallCard'
 import type { Product } from '../../core/types'
 import { calculate } from '../../core/hpp'
+import { SEARCH_FROM, searchProducts } from '../../core/search'
 import { needsBackup, rupiah, timeAgo } from '../../core/format'
 import { HINTS, ONBOARDING_STEPS } from '../../core/hints'
-import { btnPrimary, card, cardBase, cx, eyebrow, serifNum } from '../ui'
+import { btnPrimary, card, cardBase, cx, eyebrow, fieldBox, serifNum } from '../ui'
 
 interface Props {
   products: Product[]
@@ -50,6 +51,9 @@ export function ProductList({
 }: Props) {
   const ThemeIcon = THEME_ICON[themeMode]
   const [introHidden, setIntroHidden] = useState(readIntroHidden)
+  const [query, setQuery] = useState('')
+  const searchable = products.length >= SEARCH_FROM
+  const shown = searchable ? searchProducts(products, query) : products
 
   const toggleIntro = (hidden: boolean) => {
     setIntroHidden(hidden)
@@ -157,7 +161,23 @@ export function ProductList({
         </button>
       )}
 
-      {products.length === 0 ? (
+      {searchable && (
+        <label className={cx(fieldBox, 'mb-4 gap-2.5 px-3.5')}>
+          <Search size={17} strokeWidth={1.75} className="shrink-0 text-muted" />
+          <input
+            type="search"
+            className="w-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted/70"
+            placeholder="Cari produk atau bahan"
+            aria-label="Cari produk atau bahan"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+      )}
+
+      {searchable && shown.length === 0 ? (
+        <p className={cx(card, 'py-8 text-center text-sm text-muted')}>Tidak ada produk yang cocok dengan “{query.trim()}”.</p>
+      ) : products.length === 0 ? (
         <div className={cx(card, 'grid place-items-center py-12 text-center')}>
           <span className="grid size-14 place-items-center rounded-full bg-sunken text-gold">
             <CookingPot size={24} strokeWidth={1.5} />
@@ -167,7 +187,7 @@ export function ProductList({
         </div>
       ) : (
         <ul className={cx(cardBase, 'divide-y divide-line')}>
-          {products.map((p) => {
+          {shown.map((p) => {
             const r = calculate(p)
             return (
               <li key={p.id}>

@@ -6,6 +6,7 @@
 import type { Ingredient, PantryItem, Product } from './types'
 import { uid } from './factory'
 import { calculate } from './hpp'
+import { convertQty } from './units'
 
 export type PantryMap = Map<string, PantryItem>
 
@@ -15,7 +16,10 @@ export const pantryMap = (pantry: PantryItem[]): PantryMap => new Map(pantry.map
 export function resolveIngredient(i: Ingredient, map: PantryMap): Ingredient {
   const item = i.pantryId ? map.get(i.pantryId) : undefined
   if (!item) return i.pantryId ? { ...i, pantryId: null } : i
-  return { ...i, name: item.name, buyPrice: item.buyPrice, buyQty: item.buyQty, unit: item.unit }
+  // satuan harga tersimpan berubah (g → kg): takaran 250 g tetap 250 g, bukan jadi 250 kg
+  const used = i.useUnit || i.unit
+  const useUnit = used !== item.unit && convertQty(1, used, item.unit) !== null ? used : null
+  return { ...i, name: item.name, buyPrice: item.buyPrice, buyQty: item.buyQty, unit: item.unit, useUnit }
 }
 
 export function resolveProduct(p: Product, map: PantryMap): Product {
@@ -96,13 +100,14 @@ export function pantryImpact(products: Product[]): Map<string, PantryImpact[]> {
 
 /** Hapus harga tersimpan: produk yang memakainya tetap punya bahannya (nilainya disalin jadi harga sendiri). */
 export function detachPantryItem(products: Product[], item: PantryItem): Product[] {
+  const map = pantryMap([item])
   return products.map((p) =>
     p.ingredients.some((i) => i.pantryId === item.id)
       ? {
           ...p,
           ingredients: p.ingredients.map((i) =>
             i.pantryId === item.id
-              ? { ...i, pantryId: null, name: item.name, buyPrice: item.buyPrice, buyQty: item.buyQty, unit: item.unit }
+              ? { ...resolveIngredient(i, map), pantryId: null }
               : i,
           ),
         }

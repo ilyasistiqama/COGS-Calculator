@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Link2, Plus, Tags, Trash2, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Copy, Link2, Plus, Tags, Trash2, TriangleAlert } from 'lucide-react'
 import type { Ingredient, OtherCost, PantryItem, Product } from '../../core/types'
 import { findPantryByName } from '../../core/pantry'
 import { MARKUP_PRESETS, calculate, getWarnings, ingredientCost, roundedPriceOptions } from '../../core/hpp'
-import { newCost, newIngredient } from '../../core/factory'
+import { LABOR_NAME, newCost, newIngredient, newLaborCost, setLabor } from '../../core/factory'
+import { compatibleUnits } from '../../core/units'
 import { num, pct, rupiah } from '../../core/format'
 import { EDITOR_TIPS, FIELD_HINTS, HINTS, MARKUP_GUIDE, type FieldHintKey } from '../../core/hints'
 import { NumberField } from './NumberField'
@@ -12,6 +13,8 @@ import { useDialog } from './dialogContext'
 import { UnitSheet } from './UnitSheet'
 import { PantryPickerSheet } from './PantryPickerSheet'
 import { SimulationSection } from './SimulationSection'
+import { AppPriceSection } from './AppPriceSection'
+import { Segmented } from './Segmented'
 import { btnAdd, btnIcon, card, cx, eyebrow, fieldBox, label, nameInput, serifNum } from '../ui'
 
 interface Props {
@@ -22,6 +25,12 @@ interface Props {
   onSaveToPantry: (ingredientId: string) => void
   onBack: () => void
   onDelete: () => void
+  onDuplicate: () => void
+  /** Potongan aplikasi pesan antar, berlaku untuk semua produk */
+  appFeePct: number
+  onAppFee: (pct: number) => void
+  /** false = perubahan terakhir gagal disimpan */
+  saved: boolean
 }
 
 const QUICK_COSTS: { name: string; perPcs: boolean }[] = [
@@ -31,6 +40,9 @@ const QUICK_COSTS: { name: string; perPcs: boolean }[] = [
   { name: 'Plastik', perPcs: true },
   { name: 'Stiker', perPcs: true },
 ]
+
+const chip =
+  'h-8 rounded-full px-3 text-[0.78rem] text-ink-soft ring-1 ring-line transition hover:bg-gold-soft hover:ring-gold/40'
 
 /* ---------- Bagian kecil yang dipakai ulang ---------- */
 
@@ -60,47 +72,23 @@ function Section({
   )
 }
 
-function Segmented<T extends string | number | boolean>({
-  value,
-  options,
-  onChange,
-  ariaLabel,
-  className,
-}: {
-  value: T | null
-  options: { value: T; label: string }[]
-  onChange: (v: T) => void
-  ariaLabel: string
-  className?: string
-}) {
-  return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cx('flex rounded-xl bg-sunken p-1', className)}>
-      {options.map((o) => {
-        const on = o.value === value
-        return (
-          <button
-            key={String(o.value)}
-            role="radio"
-            aria-checked={on}
-            className={cx(
-              'h-9 flex-1 rounded-[9px] px-3 text-[0.82rem] whitespace-nowrap transition',
-              on ? 'bg-surface font-semibold text-ink shadow-sm' : 'text-muted hover:text-ink',
-            )}
-            onClick={() => onChange(o.value)}
-          >
-            {o.label}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
 /* ---------- Halaman ---------- */
 
-export function ProductEditor({ product: p, pantry, onChange, onSaveToPantry, onBack, onDelete }: Props) {
+export function ProductEditor({
+  product: p,
+  pantry,
+  onChange,
+  onSaveToPantry,
+  onBack,
+  onDelete,
+  onDuplicate,
+  appFeePct,
+  onAppFee,
+  saved,
+}: Props) {
   const [showDetail, setShowDetail] = useState(false)
   const [unitFor, setUnitFor] = useState<string | null>(null)
+  const [useUnitFor, setUseUnitFor] = useState<string | null>(null)
   const [focus, setFocus] = useState<string | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const { confirm, toast } = useDialog()
@@ -126,6 +114,7 @@ export function ProductEditor({ product: p, pantry, onChange, onSaveToPantry, on
 
   const existingCostNames = new Set(p.costs.map((c) => c.name.toLowerCase()))
   const quickCosts = QUICK_COSTS.filter((q) => !existingCostNames.has(q.name.toLowerCase()))
+  const hasLabor = p.costs.some((c) => c.labor)
   const priceOptions = roundedPriceOptions(r.hppPerPcs, p.markupPct)
   const perBatchShare = p.yieldQty > 0 ? (r.ingredientsTotal + r.batchCostsTotal) / p.yieldQty : 0
 
@@ -137,8 +126,17 @@ export function ProductEditor({ product: p, pantry, onChange, onSaveToPantry, on
           <ArrowLeft size={20} strokeWidth={1.6} />
         </button>
         <span className="flex items-center gap-1.5 pr-2 text-xs text-muted">
-          <Check size={14} strokeWidth={2} className="text-ok" />
-          Tersimpan otomatis
+          {saved ? (
+            <>
+              <Check size={14} strokeWidth={2} className="text-ok" />
+              Tersimpan otomatis
+            </>
+          ) : (
+            <span className="flex items-center gap-1.5 font-medium text-loss">
+              <TriangleAlert size={14} strokeWidth={2} />
+              Belum tersimpan
+            </span>
+          )}
         </span>
       </header>
 
@@ -244,14 +242,29 @@ export function ProductEditor({ product: p, pantry, onChange, onSaveToPantry, on
                 <div className="grid grid-cols-2 items-end gap-2.5">
                   <div>
                     <span className={label}>Dipakai</span>
-                    <NumberField
-                      placeholder="250"
-                      ariaLabel="Jumlah dipakai"
-                      {...fh(i.id, 'useQty')}
-                      suffix={i.unit}
-                      value={i.useQty}
-                      onChange={(n) => setIng(i.id, { useQty: n })}
-                    />
+                    <div className={cx(fieldBox, 'overflow-hidden')}>
+                      <NumberField
+                        bare
+                        placeholder="250"
+                        ariaLabel="Jumlah dipakai"
+                        {...fh(i.id, 'useQty')}
+                        className="flex-1"
+                        suffix={compatibleUnits(i.unit).length > 1 ? undefined : i.unit}
+                        value={i.useQty}
+                        onChange={(n) => setIng(i.id, { useQty: n })}
+                      />
+                      {compatibleUnits(i.unit).length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Satuan takaran: ${i.useUnit || i.unit}. Ketuk untuk ganti`}
+                          onClick={() => setUseUnitFor(i.id)}
+                          className="flex h-full w-[4.5rem] shrink-0 items-center justify-center gap-1 border-l border-line text-sm text-ink-soft transition hover:bg-line/50"
+                        >
+                          <span className="truncate">{i.useUnit || i.unit}</span>
+                          <ChevronDown size={13} strokeWidth={1.75} className="shrink-0 text-muted" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="pb-1.5 text-right">
                     <p className="text-[0.7rem] text-muted">
@@ -358,25 +371,53 @@ export function ProductEditor({ product: p, pantry, onChange, onSaveToPantry, on
                     <Trash2 size={17} strokeWidth={1.5} />
                   </button>
                 </div>
-                <div className="grid grid-cols-[1fr_auto] gap-2.5">
-                  <NumberField
-                    money
-                    prefix="Rp"
-                    ariaLabel={`Biaya ${c.name}`}
-                    {...fh(c.id, 'cost')}
-                    value={c.amount}
-                    onChange={(n) => setCost(c.id, { amount: n })}
-                  />
-                  <Segmented
-                    ariaLabel="Cara hitung"
-                    value={c.perPcs}
-                    onChange={(v) => setCost(c.id, { perPcs: v })}
-                    options={[
-                      { value: false, label: 'Sekali masak' },
-                      { value: true, label: 'Per pcs' },
-                    ]}
-                  />
-                </div>
+                {c.labor ? (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <span className={label}>Lama sekali masak</span>
+                      <NumberField
+                        suffix="menit"
+                        placeholder="90"
+                        ariaLabel="Lama kerja dalam menit"
+                        {...fh(c.id, 'laborMinutes')}
+                        value={c.labor.minutes}
+                        onChange={(n) => set({ costs: p.costs.map((x) => (x.id === c.id ? setLabor(x, { minutes: n }) : x)) })}
+                      />
+                    </div>
+                    <div>
+                      <span className={label}>Upah per jam</span>
+                      <NumberField
+                        money
+                        prefix="Rp"
+                        placeholder="15.000"
+                        ariaLabel="Upah per jam"
+                        {...fh(c.id, 'laborRate')}
+                        value={c.labor.ratePerHour}
+                        onChange={(n) => set({ costs: p.costs.map((x) => (x.id === c.id ? setLabor(x, { ratePerHour: n }) : x)) })}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-[1fr_auto] gap-2.5">
+                    <NumberField
+                      money
+                      prefix="Rp"
+                      ariaLabel={`Biaya ${c.name}`}
+                      {...fh(c.id, 'cost')}
+                      value={c.amount}
+                      onChange={(n) => setCost(c.id, { amount: n })}
+                    />
+                    <Segmented
+                      ariaLabel="Cara hitung"
+                      value={c.perPcs}
+                      onChange={(v) => setCost(c.id, { perPcs: v })}
+                      options={[
+                        { value: false, label: 'Sekali masak' },
+                        { value: true, label: 'Per pcs' },
+                      ]}
+                    />
+                  </div>
+                )}
                 <FieldHint text={hintFor(c.id)} />
                 {c.amount > 0 && (
                   <p className="text-[0.78rem] text-muted">
@@ -395,12 +436,17 @@ export function ProductEditor({ product: p, pantry, onChange, onSaveToPantry, on
           <Plus size={16} strokeWidth={1.75} /> Tambah biaya
         </button>
 
-        {quickCosts.length > 0 && (
+        {(quickCosts.length > 0 || !hasLabor) && (
           <div className="mt-3 flex flex-wrap gap-2">
+            {!hasLabor && (
+              <button className={chip} onClick={() => set({ costs: [...p.costs, newLaborCost()] })}>
+                + {LABOR_NAME}
+              </button>
+            )}
             {quickCosts.map((q) => (
               <button
                 key={q.name}
-                className="h-8 rounded-full px-3 text-[0.78rem] text-ink-soft ring-1 ring-line transition hover:bg-gold-soft hover:ring-gold/40"
+                className={chip}
                 onClick={() => set({ costs: [...p.costs, { ...newCost(q.perPcs), name: q.name }] })}
               >
                 + {q.name}
@@ -450,7 +496,7 @@ export function ProductEditor({ product: p, pantry, onChange, onSaveToPantry, on
         }
       >
         <span className={label}>Untung yang kamu mau</span>
-        <div className="flex gap-2.5">
+        <div className="flex gap-2.5 max-[385px]:flex-wrap">
           <Segmented
             ariaLabel="Untung persen"
             className="flex-1"
@@ -462,7 +508,7 @@ export function ProductEditor({ product: p, pantry, onChange, onSaveToPantry, on
             value={p.markupPct}
             suffix="%"
             ariaLabel="Untung persen lainnya"
-            className="w-24"
+            className="ml-auto w-24"
             onChange={(n) => set({ markupPct: n, customPrice: null })}
             {...fh('price', 'markup')}
           />
@@ -532,25 +578,38 @@ export function ProductEditor({ product: p, pantry, onChange, onSaveToPantry, on
         </div>
       </Section>
 
+      <AppPriceSection sellPrice={r.sellPrice} hppPerPcs={r.hppPerPcs} feePct={appFeePct} onFee={onAppFee} />
+
       <SimulationSection product={p} />
 
-      <button
-        className="mx-auto mt-2 mb-6 flex h-11 items-center gap-2 rounded-full px-4 text-sm text-muted transition hover:bg-loss-soft hover:text-loss"
-        onClick={async () => {
-          const ok = await confirm({
-            title: `Hapus ${p.name ? `“${p.name}”` : 'produk ini'}?`,
-            message: 'Produk beserta semua bahan dan biayanya akan dihapus permanen.',
-            confirmLabel: 'Hapus',
-            tone: 'danger',
-          })
-          if (ok) {
-            onDelete()
-            toast(`${p.name || 'Produk'} dihapus`)
-          }
-        }}
-      >
-        <Trash2 size={15} strokeWidth={1.5} /> Hapus produk
-      </button>
+      <div className="mt-2 mb-6 flex flex-wrap justify-center gap-x-2">
+        <button
+          className="flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-gold transition hover:bg-gold-soft"
+          onClick={() => {
+            onDuplicate()
+            toast('Salinan dibuat. Ganti nama dan isinya.')
+          }}
+        >
+          <Copy size={15} strokeWidth={1.5} /> Duplikat produk
+        </button>
+        <button
+          className="flex h-11 items-center gap-2 rounded-full px-4 text-sm text-muted transition hover:bg-loss-soft hover:text-loss"
+          onClick={async () => {
+            const ok = await confirm({
+              title: `Hapus ${p.name ? `“${p.name}”` : 'produk ini'}?`,
+              message: 'Produk beserta semua bahan dan biayanya akan dihapus permanen.',
+              confirmLabel: 'Hapus',
+              tone: 'danger',
+            })
+            if (ok) {
+              onDelete()
+              toast(`${p.name || 'Produk'} dihapus`)
+            }
+          }}
+        >
+          <Trash2 size={15} strokeWidth={1.5} /> Hapus produk
+        </button>
+      </div>
 
       {/* ---------- RINGKASAN ---------- */}
       <section
@@ -638,7 +697,23 @@ export function ProductEditor({ product: p, pantry, onChange, onSaveToPantry, on
       <UnitSheet
         ingredient={p.ingredients.find((i) => i.id === unitFor) ?? null}
         onClose={() => setUnitFor(null)}
-        onPick={(id, unit) => setIng(id, { unit })}
+        onPick={(id, unit) => {
+          const i = p.ingredients.find((x) => x.id === id)
+          if (!i) return
+          // takaran yang sudah diisi tetap di satuan lamanya: 250 g tidak berubah jadi 250 kg
+          const used = i.useUnit || i.unit
+          const keep = i.useQty > 0 && used !== unit && compatibleUnits(unit).includes(used)
+          setIng(id, { unit, useUnit: keep ? used : null })
+        }}
+      />
+      <UnitSheet
+        ingredient={(() => {
+          const i = p.ingredients.find((x) => x.id === useUnitFor)
+          return i ? { ...i, unit: i.useUnit || i.unit } : null
+        })()}
+        units={compatibleUnits(p.ingredients.find((i) => i.id === useUnitFor)?.unit ?? '')}
+        onClose={() => setUseUnitFor(null)}
+        onPick={(id, unit) => setIng(id, { useUnit: unit === p.ingredients.find((i) => i.id === id)?.unit ? null : unit })}
       />
     </div>
   )

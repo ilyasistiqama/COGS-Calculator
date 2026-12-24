@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useProducts } from './core/useProducts'
+import { useProducts, type ProductStore } from './core/useProducts'
 import { webStorage } from './web/webStorage'
 import { ProductList } from './web/components/ProductList'
 import { ProductEditor } from './web/components/ProductEditor'
@@ -8,6 +8,7 @@ import { PantryPage } from './web/components/PantryPage'
 import { BackupSheet } from './web/components/BackupSheet'
 import { PriceListSheet } from './web/components/PriceListSheet'
 import { DialogProvider } from './web/components/Dialog'
+import { StorageNotice } from './web/components/StorageNotice'
 import { ThemeSheet } from './web/components/ThemeSheet'
 import { useTheme } from './web/theme'
 
@@ -38,7 +39,30 @@ export default function App() {
 
 function Screens() {
   const store = useProducts(webStorage)
-  const { products, loaded, add, update, remove } = store
+  const { flush } = store
+
+  // HP sering menutup aplikasi tanpa peringatan: tulis perubahan terakhir begitu halaman disembunyikan
+  useEffect(() => {
+    const onHide = () => document.visibilityState === 'hidden' && flush()
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', flush)
+    }
+  }, [flush])
+
+  if (!store.loaded) return null
+  return (
+    <>
+      <StorageNotice store={store} />
+      <Pages store={store} />
+    </>
+  )
+}
+
+function Pages({ store }: { store: ProductStore }) {
+  const { products, add, update, remove } = store
   const [route, setRoute] = useState<Route>(readRoute)
   const [sheet, setSheet] = useState<'backup' | 'theme' | 'prices' | null>(null)
   const theme = useTheme()
@@ -72,8 +96,6 @@ function Screens() {
     }
   }
 
-  if (!loaded) return null
-
   if (route.name === 'pantry') return <PantryPage store={store} onBack={back} onOpenProduct={(id) => go(`/p/${id}`)} />
   if (route.name === 'order') return <OrderPage store={store} onBack={back} />
 
@@ -87,6 +109,14 @@ function Screens() {
         onChange={update}
         onSaveToPantry={(ingredientId) => {
           store.saveIngredientToPantry(current.id, ingredientId)
+        }}
+        saved={!store.saveFailed}
+        appFeePct={store.settings.appFeePct}
+        onAppFee={store.setAppFeePct}
+        onDuplicate={() => {
+          const id = store.duplicate(current.id)
+          // ganti alamat (bukan tambah riwayat) supaya "kembali" tetap ke daftar produk
+          if (id) window.location.replace(`#/p/${id}`)
         }}
         onBack={back}
         onDelete={() => {

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { editableQty, num, parseMoney, parseQty } from '../../core/format'
+import { flushSync } from 'react-dom'
+import { editableQty, parseMoney, parseQty, qty } from '../../core/format'
 import { cx, fieldBox } from '../ui'
 
 interface Props {
@@ -18,7 +19,7 @@ interface Props {
 }
 
 const display = (n: number, money?: boolean) =>
-  !n ? '' : money ? new Intl.NumberFormat('id-ID').format(n) : num(n)
+  !n ? '' : money ? new Intl.NumberFormat('id-ID').format(n) : qty(n)
 
 /** Input angka ramah HP: keyboard angka, titik ribuan otomatis untuk uang, koma desimal untuk takaran. */
 export function NumberField({
@@ -48,8 +49,11 @@ export function NumberField({
         placeholder={placeholder ?? '0'}
         aria-label={ariaLabel}
         onFocus={(e) => {
-          setDraft(money ? display(value, true) : editableQty(value))
-          e.target.select()
+          const input = e.currentTarget
+          // tampilkan dulu angka mentahnya (1.000 → 1000), baru dipilih; kalau dibalik, pilihannya hilang
+          // dan ketikan baru menempel di belakang angka lama
+          flushSync(() => setDraft(money ? display(value, true) : editableQty(value)))
+          input.select()
           onFocus?.()
         }}
         onBlur={() => {

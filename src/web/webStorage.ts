@@ -1,19 +1,11 @@
 import type { KeyValueStorage } from '../core/storage'
 
-// Versi web dari storage (localStorage).
+// Versi web dari storage (localStorage). Error (penuh/diblokir) sengaja diteruskan ke pemanggil.
 export const webStorage: KeyValueStorage = {
   async getItem(key) {
-    try {
-      return localStorage.getItem(key)
-    } catch {
-      return null
-    }
+    return localStorage.getItem(key)
   },
   async setItem(key, value) {
-    try {
-      localStorage.setItem(key, value)
-    } catch {
-      /* diblokir / penuh */
-    }
+    localStorage.setItem(key, value)
   },
 }

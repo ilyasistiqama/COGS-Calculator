@@ -11,6 +11,8 @@ export interface Ingredient {
   unit: string
   /** Takaran yang dipakai untuk satu adonan/batch */
   useQty: number
+  /** Satuan takaran kalau beda dari satuan kemasan, misal beli kg tapi pakai g. Kosong = sama. */
+  useUnit?: string | null
   /** Kalau diisi: nama, harga & isi kemasan ikut "Harga bahan" tersimpan. Kosong = harga sendiri. */
   pantryId?: string | null
 }
@@ -37,6 +39,19 @@ export interface OtherCost {
   amount: number
   /** true = dihitung per pcs (kemasan, stiker); false = sekali masak, dibagi ke semua pcs (gas, listrik, minyak) */
   perPcs: boolean
+  /** Kalau diisi: biaya ini upah tenaga, `amount` dihitung dari lama kerja × upah per jam */
+  labor?: Labor | null
+}
+
+export interface Labor {
+  minutes: number
+  ratePerHour: number
+}
+
+/** Pengaturan yang berlaku untuk semua produk */
+export interface Settings {
+  /** Potongan aplikasi pesan antar dalam persen. 0 = tidak dipakai */
+  appFeePct: number
 }
 
 export interface Product {

@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
-import { ArrowLeft, ClipboardList, Minus, Plus, ShoppingBasket } from 'lucide-react'
+import { ArrowLeft, ClipboardList, Minus, Plus, ShoppingBasket, TriangleAlert } from 'lucide-react'
 import { computeOrder } from '../../core/order'
 import { calculate } from '../../core/hpp'
-import { num, rupiah } from '../../core/format'
+import { num, qty, rupiah } from '../../core/format'
 import { HINTS } from '../../core/hints'
 import { orderText } from '../../core/share'
 import type { ProductStore } from '../../core/useProducts'
@@ -25,7 +25,7 @@ export function OrderPage({ store, onBack }: { store: ProductStore; onBack: () =
         <button className={btnIcon} onClick={onBack} aria-label="Kembali ke daftar produk">
           <ArrowLeft size={20} strokeWidth={1.6} />
         </button>
-        {hasOrder && (
+        {order.length > 0 && (
           <button
             className="h-9 rounded-full px-3 text-sm text-muted transition hover:bg-sunken hover:text-ink"
             onClick={async () => {
@@ -85,6 +85,16 @@ export function OrderPage({ store, onBack }: { store: ProductStore; onBack: () =
           )
         })}
       </section>
+
+      {result.skipped.length > 0 && (
+        <p className="mb-4 flex items-start gap-2 rounded-2xl bg-loss-soft px-4 py-3 text-sm text-loss">
+          <TriangleAlert size={16} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+          <span>
+            Belum ikut dihitung: {result.skipped.map((p) => p.name || 'Tanpa nama').join(', ')}. Isi dulu “sekali masak jadi
+            berapa” di halaman produknya.
+          </span>
+        </p>
+      )}
 
       {!hasOrder ? (
         <div className={cx(card, 'grid place-items-center py-10 text-center')}>
@@ -160,8 +170,9 @@ export function OrderPage({ store, onBack }: { store: ProductStore; onBack: () =
                         <span className="truncate">{s.name}</span>
                       </p>
                       <p className="text-[0.78rem] text-muted">
-                        Butuh {num(s.need)} {s.unit}
-                        {s.packs > 0 && ` · beli ${s.packs} × ${num(s.packSize)} ${s.unit}`}
+                        Butuh {qty(s.need)} {s.unit}
+                        {s.packs > 0 && ` · beli ${s.packs} × ${qty(s.packSize)} ${s.unit}`}
+                        {s.mixedPrice && ' · harga beda antar produk, dipakai yang tertinggi'}
                       </p>
                     </div>
                     <p className="shrink-0 text-sm tabular-nums">{rupiah(s.cost)}</p>
