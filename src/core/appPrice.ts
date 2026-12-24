@@ -1,5 +1,5 @@
 // Harga jual di aplikasi pesan antar yang memotong komisi. Fungsi murni.
-import { roundUp } from './hpp'
+import { dropDust, roundUp } from './hpp'
 
 export interface AppPrice {
   /** harga yang dipasang di aplikasi supaya untungnya tidak berkurang */
@@ -20,7 +20,7 @@ export function appPrice(sellPrice: number, hppPerPcs: number, feePct: number): 
   return {
     price,
     received,
-    profit: received - hppPerPcs,
-    samePrice: { received: sellPrice * keep, profit: sellPrice * keep - hppPerPcs },
+    profit: dropDust(received - hppPerPcs),
+    samePrice: { received: sellPrice * keep, profit: dropDust(sellPrice * keep - hppPerPcs) },
   }
 }

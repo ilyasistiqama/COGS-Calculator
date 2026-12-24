@@ -1,6 +1,6 @@
 // Simulasi "kalau..." untuk satu produk.
 import type { Product } from './types'
-import { calculate } from './hpp'
+import { calculate, dropDust } from './hpp'
 
 export interface Simulation {
   /** HPP per pcs setelah harga bahan berubah */
@@ -22,7 +22,7 @@ export function simulateIngredientChange(p: Product, changePct: number): Simulat
   }
   const before = calculate(p)
   const after = calculate({ ...changed, customPrice: null })
-  const profitPerPcs = before.sellPrice - after.hppPerPcs
+  const profitPerPcs = dropDust(before.sellPrice - after.hppPerPcs)
   return {
     hppPerPcs: after.hppPerPcs,
     profitPerPcs,

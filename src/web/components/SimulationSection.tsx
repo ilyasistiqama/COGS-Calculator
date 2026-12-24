@@ -110,7 +110,11 @@ export function SimulationSection({ product: p }: { product: Product }) {
                 {goal.batches >= 30 && <> Kira-kira {num(Math.ceil(goal.batches / 30))}× masak per hari selama sebulan.</>}
               </p>
             ) : (
-              <p className="mt-2.5 text-sm text-muted">Isi target untung (misal per bulan).</p>
+              <p className="mt-2.5 text-sm text-muted">
+                {target > 0
+                  ? 'Harga jualnya belum memberi untung, jadi target ini belum bisa dihitung.'
+                  : 'Isi target untung (misal per bulan).'}
+              </p>
             )}
           </Block>
         </div>

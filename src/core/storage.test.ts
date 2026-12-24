@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createAutosaver } from './autosave'
-import { BackupError, createBackup, mergeById, parseBackup } from './backup'
+import { BackupError, createBackup, mergeById, parseBackup, backupFileName } from './backup'
 import { KEYS, clearDamaged, keepDamaged, loadDamaged, loadOrder, loadProducts, loadSettings, saveJson } from './storage'
 import { fakeStorage, ing, prod } from './testKit'
 
@@ -71,6 +71,15 @@ describe('simpan otomatis', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(save.mock.calls).toEqual([[2]])
   })
+  test('cancel membuang yang masih menunggu', async () => {
+    const save = vi.fn<(v: number) => Promise<boolean>>(async () => true)
+    const s = createAutosaver(save, () => {})
+    s.push(1)
+    s.cancel()
+    s.flush()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(save).not.toHaveBeenCalled()
+  })
   test('flush menulis saat itu juga, dan hanya sekali', async () => {
     const save = vi.fn<(v: number) => Promise<boolean>>(async () => false)
     const results: boolean[] = []
@@ -86,6 +95,11 @@ describe('simpan otomatis', () => {
 })
 
 describe('backup', () => {
+  test('nama file memakai tanggal di HP, bukan UTC', () => {
+    // jam 02.00 dini hari di zona waktu mana pun tetap tanggal hari itu
+    expect(backupFileName(new Date(2026, 10, 14, 2, 0))).toBe('backup-hpp-2026-11-14.json')
+    expect(backupFileName(new Date(2026, 0, 5, 23, 59))).toBe('backup-hpp-2026-01-05.json')
+  })
   test('bolak-balik tanpa kehilangan isian baru', () => {
     const p = prod({
       ingredients: [ing({ buyQty: 1, unit: 'kg', useUnit: 'g', pantryId: null })],

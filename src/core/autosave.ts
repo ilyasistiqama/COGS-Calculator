@@ -15,6 +15,11 @@ export function createAutosaver<T>(save: (v: T) => Promise<boolean>, onResult: (
   }
 
   return {
+    /** Buang yang masih menunggu, karena sudah ada isi yang lebih baru di penyimpanan */
+    cancel() {
+      clearTimeout(timer)
+      pending = null
+    },
     push(value: T) {
       pending = { value }
       clearTimeout(timer)
@@ -23,3 +28,5 @@ export function createAutosaver<T>(save: (v: T) => Promise<boolean>, onResult: (
     flush,
   }
 }
+
+export type Autosaver<T> = ReturnType<typeof createAutosaver<T>>

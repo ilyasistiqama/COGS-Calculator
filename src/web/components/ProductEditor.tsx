@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowLeft, Check, ChevronDown, ChevronUp, Copy, Link2, Plus, Tags, Trash2, TriangleAlert } from 'lucide-react'
 import type { Ingredient, OtherCost, PantryItem, Product } from '../../core/types'
-import { findPantryByName } from '../../core/pantry'
+import { findPantryByName, linkIngredient } from '../../core/pantry'
 import { MARKUP_PRESETS, calculate, getWarnings, ingredientCost, roundedPriceOptions } from '../../core/hpp'
 import { LABOR_NAME, newCost, newIngredient, newLaborCost, setLabor } from '../../core/factory'
 import { compatibleUnits } from '../../core/units'
@@ -293,7 +293,7 @@ export function ProductEditor({
                     return (
                       <button
                         className="flex items-center gap-2 self-start rounded-full bg-gold-soft px-3 py-1.5 text-[0.78rem] font-medium text-ink-soft transition hover:ring-1 hover:ring-gold/50"
-                        onClick={() => setIng(i.id, { pantryId: match.id })}
+                        onClick={() => setIng(i.id, linkIngredient(i, match))}
                       >
                         <Tags size={13} strokeWidth={1.75} className="text-gold" />
                         Pakai harga tersimpan: {rupiah(match.buyPrice)} / {num(match.buyQty)} {match.unit}

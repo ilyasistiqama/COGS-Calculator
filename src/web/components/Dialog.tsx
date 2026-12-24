@@ -18,11 +18,16 @@ export function Sheet({
   children: ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
+  // onClose sering fungsi baru tiap render; kalau ikut dependensi, fokus direbut dari kolom yang sedang diisi
+  const close = useRef(onClose)
+  useEffect(() => {
+    close.current = onClose
+  }, [onClose])
 
   useEffect(() => {
     if (!open) return
     const prev = document.activeElement as HTMLElement | null
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close.current()
     document.addEventListener('keydown', onKey)
     document.body.style.overflow = 'hidden'
     panel.current?.focus()
@@ -31,7 +36,7 @@ export function Sheet({
       document.body.style.overflow = ''
       prev?.focus?.()
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
   return (

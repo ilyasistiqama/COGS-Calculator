@@ -22,6 +22,24 @@ describe('modal dan harga jual', () => {
     expect(r).toMatchObject({ hppPerPcs: 1000, sellPrice: 900, profitPerPcs: -100, isLoss: true, isCustomPrice: true })
   })
 
+  test('jual pas modal adalah impas, bukan rugi karena galat desimal', () => {
+    // 100 pcs seharga modalnya sendiri; pembagian dan perkaliannya tidak pas di komputer
+    for (let buyPrice = 1000; buyPrice <= 40000; buyPrice += 300)
+      for (const yieldQty of [3, 7, 9, 11, 13]) {
+        const p = prod({ ingredients: [ing({ buyPrice, useQty: 330 })], yieldQty, costs: [{ id: 'm', name: 'Mika', amount: 700.1, perPcs: true }] })
+        const { hppPerPcs } = calculate(p)
+        const even = { ...p, customPrice: Number(hppPerPcs.toFixed(9)) }
+        expect(calculate(even), `${buyPrice}/${yieldQty}`).toMatchObject({ isLoss: false, profitPerPcs: 0 })
+        expect(simulateIngredientChange(even, 0).isLoss).toBe(false)
+        expect(pcsForTarget(even, 100000)).toBeNull()
+      }
+  })
+
+  test('rugi kecil tetap rugi', () => {
+    const r = calculate(prod({ ingredients: [ing({ buyPrice: 10000, useQty: 1000 })], customPrice: 999 }))
+    expect(r).toMatchObject({ profitPerPcs: -1, isLoss: true })
+  })
+
   test('jumlah hasil 0: tidak ada harga, ada peringatan', () => {
     const p = prod({ yieldQty: 0 })
     expect(calculate(p)).toMatchObject({ hppPerPcs: 0, sellPrice: 0 })

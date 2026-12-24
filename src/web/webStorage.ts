@@ -8,4 +8,19 @@ export const webStorage: KeyValueStorage = {
   async setItem(key, value) {
     localStorage.setItem(key, value)
   },
+  subscribe(onChange) {
+    const onStorage = (e: StorageEvent) => {
+      if (e.storageArea === localStorage && e.key) onChange(e.key)
+    }
+    // halaman yang dibekukan lalu dibuka lagi lewat "kembali" tidak menerima kabar dari tab lain
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) Object.keys(localStorage).forEach(onChange)
+    }
+    window.addEventListener('storage', onStorage)
+    window.addEventListener('pageshow', onShow)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('pageshow', onShow)
+    }
+  },
 }

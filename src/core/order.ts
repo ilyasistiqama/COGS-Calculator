@@ -1,6 +1,6 @@
 // Kalkulator pesanan: total modal/untung, berapa kali masak, dan daftar belanja.
 import type { OrderLine, Product } from './types'
-import { calculate, usedInPackUnit } from './hpp'
+import { calculate, dropDust, usedInPackUnit } from './hpp'
 import { convertQty } from './units'
 
 export interface OrderLineResult {
@@ -79,7 +79,7 @@ export function computeOrder(order: OrderLine[], products: Product[]): OrderResu
       leftover: batches * yieldQty - line.qty,
       cost,
       revenue,
-      profit: revenue - cost,
+      profit: dropDust(revenue - cost),
     })
 
     for (const i of p.ingredients) {
@@ -126,7 +126,7 @@ export function computeOrder(order: OrderLine[], products: Product[]): OrderResu
     lines,
     cost: sum(lines.map((l) => l.cost)),
     revenue: sum(lines.map((l) => l.revenue)),
-    profit: sum(lines.map((l) => l.profit)),
+    profit: dropDust(sum(lines.map((l) => l.profit))),
     batches: sum(lines.map((l) => l.batches)),
     shopping,
     supplies: [...supplies.values()],

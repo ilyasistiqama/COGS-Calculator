@@ -39,7 +39,7 @@ export function orderText(r: OrderResult): string {
     '',
     `Total jual: *${rupiah(r.revenue)}*`,
     `Modal: ${rupiah(r.cost)}`,
-    `Untung: *${rupiah(r.profit)}*`,
+    `${r.profit < 0 ? 'Rugi' : 'Untung'}: *${rupiah(Math.abs(r.profit))}*`,
   ]
   if (r.shopping.length || r.supplies.length) {
     lines.push('', '*Belanja*')

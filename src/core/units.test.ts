@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { editableQty, parseMoney, parseQty, qty } from './format'
+import { editableQty, parseMoney, parseQty, pct, qty, rupiah } from './format'
 import { calculate, getWarnings, ingredientCost } from './hpp'
-import { detachPantryItem, pantryMap, resolveIngredient } from './pantry'
+import { detachEdited, detachPantryItem, linkIngredient, pantryMap, resolveIngredient } from './pantry'
 import { compatibleUnits, convertQty } from './units'
 import { ing, prod } from './testKit'
 
@@ -27,6 +27,12 @@ describe('membaca angka yang diketik', () => {
   test('uang dan takaran kecil', () => {
     expect(parseMoney('Rp 14.000')).toBe(14000)
     expect(qty(0.125)).toBe('0,125')
+  })
+})
+
+describe('menampilkan angka', () => {
+  test('tidak pernah minus nol', () => {
+    expect([rupiah(-0.3), rupiah(0), rupiah(NaN), rupiah(-1400), pct(-0.2)]).toEqual(['Rp 0', 'Rp 0', 'Rp 0', 'Rp -1.400', '0%'])
   })
 })
 
@@ -65,6 +71,12 @@ describe('harga tersimpan yang satuannya diubah', () => {
     const [p] = detachPantryItem([prod({ ingredients: [linked] })], item)
     expect(p.ingredients[0].pantryId).toBeNull()
     expect(calculate(p).ingredientsTotal).toBe(3500)
+  })
+  test('memakai harga tersimpan dari produk: harganya ikut dan tidak langsung dilepas lagi', () => {
+    const own = ing({ name: 'terigu', buyPrice: 13000 }) // beda huruf dan beda harga
+    const used = linkIngredient(own, item)
+    expect(used).toMatchObject({ pantryId: 'k', name: 'Terigu', buyPrice: 14000, unit: 'kg', useUnit: 'g', useQty: 250 })
+    expect(detachEdited(prod({ ingredients: [used] }), pantryMap([item])).detached).toEqual([])
   })
   test('satuan yang tidak sejenis tidak meninggalkan satuan takaran lama', () => {
     expect(resolveIngredient(linked, pantryMap([{ ...item, unit: 'bungkus' }])).useUnit).toBeNull()

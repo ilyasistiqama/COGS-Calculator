@@ -3,11 +3,12 @@ const numFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 })
 
 const qtyFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 })
 
-export const rupiah = (n: number) => `Rp ${rupiahFmt.format(Math.round(n || 0))}`
+// `|| 0` di luar Math.round: -0,3 dibulatkan jadi -0 dan tampil sebagai "Rp -0"
+export const rupiah = (n: number) => `Rp ${rupiahFmt.format(Math.round(n) || 0)}`
 export const num = (n: number) => numFmt.format(n || 0)
 /** Takaran: 0,125 kg jangan tampil 0,13 */
 export const qty = (n: number) => qtyFmt.format(n || 0)
-export const pct = (n: number) => `${numFmt.format(Math.round(n || 0))}%`
+export const pct = (n: number) => `${numFmt.format(Math.round(n) || 0)}%`
 
 /** "14.000" -> 14000 */
 export const parseMoney = (s: string) => Number(s.replace(/\D/g, '')) || 0
@@ -26,6 +27,10 @@ export const parseQty = (s: string) => {
 
 /** Angka mentah untuk diedit: 1000 -> "1000", 1.5 -> "1,5" */
 export const editableQty = (n: number) => (n ? String(n).replace('.', ',') : '')
+
+/** Tanggal di HP pengguna untuk nama file: 2026-11-13. toISOString() memakai UTC, jadi mundur sehari sebelum jam 07.00 WIB. */
+export const fileDate = (d = new Date()): string =>
+  [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-')
 
 /** "hari ini", "kemarin", "5 hari lalu", "13 Nov 2026" */
 export function timeAgo(ts: number | null, now = Date.now()): string {

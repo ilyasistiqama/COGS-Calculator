@@ -56,6 +56,11 @@ describe('teks untuk dikirim', () => {
     expect(text).toContain('• A — *Rp')
     expect(text).not.toMatch(/Kosong|Modal/)
   })
+  test('pesanan yang rugi ditulis rugi, sama seperti di layar', () => {
+    const text = orderText(computeOrder([line('a')], [{ ...a, customPrice: 100 }]))
+    expect(text).toContain('Rugi: *Rp 5.000*')
+    expect(text).not.toContain('Untung')
+  })
   test('ringkasan pesanan', () => expect(orderText(computeOrder([line('a')], [a]))).toContain('Terigu: 600 g → beli 1 × 1.000 g'))
 })
 

@@ -17,6 +17,9 @@ export function ingredientCost(i: Ingredient): number {
 // 10.000 × 1,1 di komputer = 11.000,000000000002. Tanpa toleransi ini, harganya naik satu tingkat.
 const EPS = 1e-9
 
+/** Selisih di bawah seperseribu rupiah hanya galat desimal. Tanpa ini, jual pas modal terbaca rugi. */
+export const dropDust = (n: number): number => (Math.abs(n) < 1e-3 ? 0 : n)
+
 export function roundUp(value: number, step = ROUND_TO): number {
   if (value <= 0) return 0
   return Math.ceil(value / step - EPS) * step
@@ -84,7 +87,7 @@ export function calculate(p: Product): HppResult {
   const isCustomPrice = p.customPrice != null && p.customPrice > 0
   const sellPrice = isCustomPrice ? (p.customPrice as number) : suggestedPrice
 
-  const profitPerPcs = sellPrice - hppPerPcs
+  const profitPerPcs = dropDust(sellPrice - hppPerPcs)
   const profitPct = hppPerPcs > 0 ? (profitPerPcs / hppPerPcs) * 100 : 0
 
   return {

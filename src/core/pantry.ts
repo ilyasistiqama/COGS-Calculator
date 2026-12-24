@@ -26,6 +26,10 @@ export function resolveProduct(p: Product, map: PantryMap): Product {
   return { ...p, ingredients: p.ingredients.map((i) => resolveIngredient(i, map)) }
 }
 
+/** Hubungkan bahan ke harga tersimpan. Nilainya ikut disalin; kalau tidak, bedanya dianggap harga sendiri. */
+export const linkIngredient = (i: Ingredient, item: PantryItem): Ingredient =>
+  resolveIngredient({ ...i, pantryId: item.id }, pantryMap([item]))
+
 /** Apakah isian bahan berbeda dari harga tersimpannya (berarti pengguna memakai harga sendiri) */
 export function differsFromPantry(i: Ingredient, item: PantryItem): boolean {
   return i.name !== item.name || i.buyPrice !== item.buyPrice || i.buyQty !== item.buyQty || i.unit !== item.unit

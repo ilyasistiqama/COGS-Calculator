@@ -6,6 +6,8 @@ import { cleanOrderLine, cleanPantryItem, cleanProduct, cleanSettings } from './
 export interface KeyValueStorage {
   getItem(key: string): Promise<string | null>
   setItem(key: string, value: string): Promise<void>
+  /** Beri tahu kalau isinya diubah dari tempat lain (tab lain). Mengembalikan fungsi berhenti. */
+  subscribe?(onChange: (key: string) => void): () => void
 }
 
 export const KEYS = {

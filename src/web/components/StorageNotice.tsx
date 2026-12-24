@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { backupFileName } from '../../core/backup'
+import { fileDate } from '../../core/format'
 import type { ProductStore } from '../../core/useProducts'
 import { downloadText } from '../backupWeb'
 import { useDialog } from './dialogContext'
@@ -45,7 +46,7 @@ export function StorageNotice({ store }: { store: ProductStore }) {
           <div className="mt-2.5 flex flex-wrap gap-2">
             <button
               className={action}
-              onClick={() => downloadText(JSON.stringify(damaged, null, 2), `data-rusak-hpp-${new Date().toISOString().slice(0, 10)}.json`)}
+              onClick={() => downloadText(JSON.stringify(damaged, null, 2), `data-rusak-hpp-${fileDate()}.json`)}
             >
               Unduh data lama
             </button>

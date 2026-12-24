@@ -1,7 +1,7 @@
 // Hook data utama: produk, harga bahan tersimpan, draf pesanan. Tidak menyentuh DOM.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { OrderLine, PantryItem, Product, Settings } from './types'
-import { createAutosaver } from './autosave'
+import { createAutosaver, type Autosaver } from './autosave'
 import { duplicateProduct, newProduct, sampleProduct } from './factory'
 import { createBackup, mergeById, parseBackup } from './backup'
 import { detachEdited, detachPantryItem, newPantryItem, pantryFromIngredient, pantryMap, resolveProduct } from './pantry'
@@ -19,6 +19,7 @@ import {
   saveLastBackup,
   type DamagedData,
   type KeyValueStorage,
+  type Loaded,
 } from './storage'
 
 export interface ImportResult {
@@ -98,18 +99,44 @@ export function useProducts(storage: KeyValueStorage) {
     }
   }, [storage, locked])
 
+  /** Isi yang datang dari tab lain sudah tersimpan: jangan ditulis balik */
+  const [followed] = useState(() => new WeakSet<object>())
+  const sync = useCallback(
+    <T extends object>(saver: Autosaver<T>, value: T) => (followed.has(value) ? saver.cancel() : saver.push(value)),
+    [followed],
+  )
+
+  // Tab lain memakai penyimpanan yang sama. Tanpa diikuti, tab yang lebih lama terbuka menimpa
+  // perubahan itu dengan datanya sendiri begitu ada satu isian yang diubah.
   useEffect(() => {
-    if (loaded) savers.products.push(rawProducts)
-  }, [rawProducts, loaded, savers])
+    if (!loaded) return
+    const follow = async <T extends object>(name: SaveKey, load: Promise<Loaded<T>>, set: (v: T) => void) => {
+      const r = await load
+      if (r.status !== 'ok' || locked.has(name)) return
+      followed.add(r.data)
+      set(r.data)
+    }
+    return storage.subscribe?.((key) => {
+      if (key === KEYS.products) void follow('products', loadProducts(storage), setProducts)
+      else if (key === KEYS.pantry) void follow('pantry', loadPantry(storage), setPantry)
+      else if (key === KEYS.order) void follow('order', loadOrder(storage), setOrder)
+      else if (key === KEYS.settings) void follow('settings', loadSettings(storage), setSettings)
+      else if (key === KEYS.lastBackup) void loadLastBackup(storage).then(setLastBackupAt)
+    })
+  }, [storage, loaded, locked, followed])
+
   useEffect(() => {
-    if (loaded) savers.pantry.push(pantry)
-  }, [pantry, loaded, savers])
+    if (loaded) sync(savers.products, rawProducts)
+  }, [rawProducts, loaded, savers, sync])
   useEffect(() => {
-    if (loaded) savers.order.push(order)
-  }, [order, loaded, savers])
+    if (loaded) sync(savers.pantry, pantry)
+  }, [pantry, loaded, savers, sync])
   useEffect(() => {
-    if (loaded) savers.settings.push(settings)
-  }, [settings, loaded, savers])
+    if (loaded) sync(savers.order, order)
+  }, [order, loaded, savers, sync])
+  useEffect(() => {
+    if (loaded) sync(savers.settings, settings)
+  }, [settings, loaded, savers, sync])
 
   /** Tulis sekarang juga perubahan yang masih menunggu (dipanggil saat halaman ditutup) */
   const flush = useCallback(() => Object.values(savers).forEach((s) => s.flush()), [savers])

@@ -1,6 +1,7 @@
 // Export / import backup. Fungsi murni.
 import type { Ingredient, OrderLine, OtherCost, PantryItem, Product, Settings } from './types'
 import { laborAmount, uid } from './factory'
+import { fileDate } from './format'
 
 export const BACKUP_APP = 'kalkulator-hpp'
 /** v1: produk saja · v2: + harga bahan tersimpan */
@@ -35,8 +36,7 @@ export function createBackup(products: Product[], pantry: PantryItem[] = [], set
 
 /** Nama file, misal: backup-hpp-2026-11-13.json */
 export function backupFileName(date = new Date()): string {
-  const d = date.toISOString().slice(0, 10)
-  return `backup-hpp-${d}.json`
+  return `backup-hpp-${fileDate(date)}.json`
 }
 
 export class BackupError extends Error {}
