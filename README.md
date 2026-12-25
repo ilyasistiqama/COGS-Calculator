@@ -86,4 +86,4 @@ All data is stored locally in the browser using `localStorage` and is never sent
 
 ---
 
-Created by [muis.life](https://muis.life)
+Created by [ilyasistiqama.id](https://ilyasistiqama.id)
